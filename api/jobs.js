@@ -1,5 +1,6 @@
 import { authed, readJobs, mutate, noStore } from './_lib.js';
 import { mergeJob } from './_merge.js';
+import { notifyNewTask } from './_notify.js';
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -22,10 +23,17 @@ export default async function handler(req, res) {
       const base = body.base && typeof body.base === 'object' ? (({ id: _, ...b }) => b)(body.base) : null;
       const out = await mutate(all => {
         const r = mergeJob(all[id], base, mine);
+        r.created = !all[id];
         r.job.updatedAt = new Date().toISOString();
         all[id] = r.job;
         return r;
       });
+      // Email about brand-new tasks. Awaited (with its own short timeout) so it isn't cut off
+      // when the function returns; a failed email never fails the save.
+      if (out.created && out.job.type === 'task') {
+        const by = ((out.job.log || []).find(l => l && l.byName) || {}).byName || (out.job.task || {}).requestedBy || '';
+        await notifyNewTask({ ...out.job, id }, by);
+      }
       return res.status(200).json({ ok: true, job: { ...out.job, id }, merged: out.merged });
     }
     if (req.method === 'DELETE') {

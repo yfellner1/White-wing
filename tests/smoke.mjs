@@ -6,6 +6,37 @@ import assert from 'node:assert/strict';
 import { mergeJob } from '../api/_merge.js';
 import { reminderText } from '../api/remind.js';
 import PRODUCTS from '../api/_products.js';
+import { recipients, taskEmail, notifyNewTask } from '../api/_notify.js';
+
+// ---- new-task email ----
+{
+  const env = { RESEND_API_KEY: 'k', NOTIFY_ALL: 'sury@ex.com, office@ex.com', NOTIFY_YY: 'yy@ex.com; Office@ex.com', NOTIFY_ROS: 'ros@ex.com' };
+  const job = { type: 'task', nextAction: 'New order · Kosher Castle', customer: 'Kosher Castle', nextDue: '2026-11-27', vendor: 'Alpha',
+    task: { kind: 'order', assignee: 'Yosef Yaakov', details: 'Before Friday <urgent>', shipping: '',
+      items: [{ name: '#501 Wallop 5 Gal PL', qty: 2, price: 85 }, { name: 'Custom bracket', qty: 1, price: '' }] } };
+  assert.deepEqual(recipients(job, env), ['sury@ex.com', 'office@ex.com', 'yy@ex.com'], 'all + assignee, no duplicates');
+  assert.deepEqual(recipients({ task: { assignee: 'Reliable OS' } }, env), ['sury@ex.com', 'office@ex.com', 'ros@ex.com']);
+  const m = taskEmail(job, 'Sury');
+  assert.equal(m.subject, 'New task: New order · Kosher Castle');
+  assert.match(m.text, /Due: Fri, Nov 27/);
+  assert.match(m.text, /Added by: Sury/);
+  assert.match(m.text, /2 x #501 Wallop 5 Gal PL @ \$85\.00/);
+  assert.match(m.text, /Custom bracket \(no price yet\)/);
+  assert.match(m.text, /Order total: \$170\.00/);
+  assert.match(m.html, /Before Friday &lt;urgent&gt;/, 'html is escaped');
+  let sent = null;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, o) => { sent = { url, body: JSON.parse(o.body) }; return { ok: true, json: async () => ({}) }; };
+  assert.deepEqual(await notifyNewTask(job, 'Sury', env), { sent: true });
+  assert.equal(sent.url, 'https://api.resend.com/emails');
+  assert.deepEqual(sent.body.to, ['sury@ex.com', 'office@ex.com', 'yy@ex.com']);
+  globalThis.fetch = async () => { throw new Error('network down'); };
+  const origErr = console.error; console.error = () => {};
+  assert.deepEqual(await notifyNewTask(job, '', env), { sent: false, reason: 'send failed' }, 'never throws');
+  console.error = origErr;
+  assert.equal((await notifyNewTask(job, '', {})).sent, false, 'quietly off when not set up');
+  globalThis.fetch = realFetch;
+}
 
 // ---- morning text reminder ----
 {

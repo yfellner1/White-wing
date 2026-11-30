@@ -1,5 +1,8 @@
-// Email when a new task is created, sent through Resend (https://resend.com).
-// Env:
+// Email when a new task is created.
+// Easiest setup: a Gmail account with an app password (no domain or DNS needed):
+//   GMAIL_USER          - the Gmail address that sends, e.g. whitewingtracker@gmail.com
+//   GMAIL_APP_PASSWORD  - a 16-letter app password from myaccount.google.com/apppasswords
+// If those aren't set, Resend (https://resend.com) is used instead:
 //   RESEND_API_KEY  - Resend API key
 //   NOTIFY_FROM     - sender, e.g. "White Wing Tracker <tasks@yourdomain.com>" (domain verified in Resend).
 //                     Several can be given separated by "|"; the next one is tried if Resend says a
@@ -59,10 +62,31 @@ export function taskEmail(job, byName) {
 
 const senders = env => String(env.NOTIFY_FROM || 'White Wing Tracker <onboarding@resend.dev>').split('|').map(x => x.trim()).filter(Boolean);
 
+export const emailReady = (env = process.env) => !!((env.GMAIL_USER && env.GMAIL_APP_PASSWORD) || env.RESEND_API_KEY);
+
+async function sendGmail({ to, subject, text, html }, env) {
+  const user = String(env.GMAIL_USER).trim(), pass = String(env.GMAIL_APP_PASSWORD).replace(/\s+/g, '');
+  const from = `White Wing Tracker <${user}>`;
+  try {
+    const { default: nodemailer } = await import('nodemailer');
+    const t = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user, pass },
+      connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000 });
+    await t.sendMail({ from, to, subject, text, html });
+    return { sent: true, from };
+  } catch (e) {
+    console.error('email failed (gmail):', e && e.code, e && e.responseCode, e && e.message);
+    const detail = e && (e.code === 'EAUTH' || e.responseCode === 535)
+      ? 'Gmail didn’t accept the app password. Check GMAIL_USER and GMAIL_APP_PASSWORD.'
+      : 'Couldn’t send through Gmail.';
+    return { sent: false, reason: 'send failed', detail };
+  }
+}
+
 // Sends one email. Never throws. Returns { sent, from } or { sent:false, reason, detail }.
 export async function sendEmail({ to, subject, text, html }, env = process.env) {
-  if (!env.RESEND_API_KEY) return { sent: false, reason: 'not set up', detail: 'RESEND_API_KEY is missing.' };
   if (!to.length) return { sent: false, reason: 'not set up', detail: 'No recipients are set.' };
+  if (env.GMAIL_USER && env.GMAIL_APP_PASSWORD) return sendGmail({ to, subject, text, html }, env);
+  if (!env.RESEND_API_KEY) return { sent: false, reason: 'not set up', detail: 'No email account is set up.' };
   let detail = '';
   for (const from of senders(env)) {
     try {
@@ -89,7 +113,7 @@ export async function sendEmail({ to, subject, text, html }, env = process.env) 
 
 export async function notifyNewTask(job, byName, env = process.env) {
   const to = recipients(job, env);
-  if (!env.RESEND_API_KEY || !to.length) return { sent: false, reason: 'not set up' };
+  if (!emailReady(env) || !to.length) return { sent: false, reason: 'not set up' };
   const r = await sendEmail({ to, ...taskEmail(job, byName) }, env);
   return r.sent ? { sent: true } : { sent: false, reason: r.reason };
 }

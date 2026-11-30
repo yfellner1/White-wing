@@ -23,7 +23,9 @@ Live: https://white-wing-tracker.vercel.app (password protected)
   - **Gotcha:** never overwrite the blob when the read fails. That would wipe everything.
   - **Daily backups:** the first save each day (UTC) also writes the data as it was *before* that save to `data/backups/YYYY-MM-DD.json`. To restore, copy a backup's contents back over `data/jobs.json` in the Blob store. Backups aren't pruned (one small file a day).
 - `api/_merge.js`: `mergeJob(prev, base, mine)` for saves that overlap. If someone else saved the job after the editor opened it, a field takes the editor's value only when the editor changed it; otherwise the stored value stays. Blank, null and missing count as the same value. Activity logs are always combined, so notes never get lost.
-- `api/_notify.js`: emails people when a **new task** is created, through Resend's HTTP API (no extra packages).
+- `api/_notify.js`: emails people when a **new task** is created.
+  - **Preferred: Gmail.** When `GMAIL_USER` and `GMAIL_APP_PASSWORD` are set, it sends through smtp.gmail.com using `nodemailer`, the app's only extra package. No domain or DNS setup is needed.
+  - Otherwise it uses Resend's HTTP API, which needs a domain verified in Resend. Neither whitewinginc.com nor reliableos.com was verified, which is why Gmail was added.
   - `api/jobs.js` calls `notifyNewTask` only when the saved job didn't exist before and is a task. Edits and leads send nothing.
   - Recipients: `NOTIFY_ALL` gets every new task, plus `NOTIFY_YY` or `NOTIFY_ROS` depending on the assignee. Duplicate addresses are removed.
   - The email lists the type, customer, assignee, due date, description, vendor, items with prices, shipping and order total, plus a link to the app.
@@ -81,7 +83,8 @@ Live: https://white-wing-tracker.vercel.app (password protected)
 - `GEMINI_MODEL` (optional).
 - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` (the Twilio number) and `REMIND_YY_PHONE` (Yosef Yaakov's mobile, in +1… format): for the morning text.
 - `CRON_SECRET`: any long random string. Vercel sends it with cron calls.
-- New-task email: `RESEND_API_KEY`; `NOTIFY_FROM` (e.g. `White Wing Tracker <tasks@their-domain>`, and the domain must be verified in Resend); and `NOTIFY_ALL`, `NOTIFY_YY`, `NOTIFY_ROS` (lists of email addresses separated by commas). Without a verified domain, Resend only delivers to the email address of the Resend account owner.
+- New-task email, easiest option: `GMAIL_USER` (the sending Gmail address) and `GMAIL_APP_PASSWORD` (a 16-letter app password from myaccount.google.com/apppasswords; needs 2-Step Verification on that Google account). When both are set, Gmail is used.
+- New-task email via Resend instead: `RESEND_API_KEY`; `NOTIFY_FROM` (e.g. `White Wing Tracker <tasks@their-domain>`, and the domain must be verified in Resend); and `NOTIFY_ALL`, `NOTIFY_YY`, `NOTIFY_ROS` (lists of email addresses separated by commas). Without a verified domain, Resend only delivers to the email address of the Resend account owner.
 
 Never print, log or commit these values. For local dev, run `vercel env pull .env.local`.
 

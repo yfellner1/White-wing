@@ -1,7 +1,9 @@
 // Email when a new task is created, sent through Resend (https://resend.com).
 // Env:
 //   RESEND_API_KEY  - Resend API key
-//   NOTIFY_FROM     - sender, e.g. "White Wing Tracker <tasks@yourdomain.com>" (domain verified in Resend)
+//   NOTIFY_FROM     - sender, e.g. "White Wing Tracker <tasks@yourdomain.com>" (domain verified in Resend).
+//                     Several can be given separated by "|"; the next one is tried if Resend says a
+//                     sender's domain isn't verified.
 //   NOTIFY_ALL      - comma-separated emails that get every new task
 //   NOTIFY_YY       - emails that get new tasks assigned to Yosef Yaakov
 //   NOTIFY_ROS      - emails that get new tasks assigned to Reliable OS
@@ -55,26 +57,39 @@ export function taskEmail(job, byName) {
   return { subject, text, html };
 }
 
-// Sends the email. Never throws: a failed email must not fail the save.
+const senders = env => String(env.NOTIFY_FROM || 'White Wing Tracker <onboarding@resend.dev>').split('|').map(x => x.trim()).filter(Boolean);
+
+// Sends one email. Never throws. Returns { sent, from } or { sent:false, reason, detail }.
+export async function sendEmail({ to, subject, text, html }, env = process.env) {
+  if (!env.RESEND_API_KEY) return { sent: false, reason: 'not set up', detail: 'RESEND_API_KEY is missing.' };
+  if (!to.length) return { sent: false, reason: 'not set up', detail: 'No recipients are set.' };
+  let detail = '';
+  for (const from of senders(env)) {
+    try {
+      const r = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from, to, subject, text, html }),
+        signal: AbortSignal.timeout(8000)
+      });
+      if (r.ok) return { sent: true, from };
+      const d = await r.json().catch(() => ({}));
+      detail = d.message || d.name || `Resend error ${r.status}`;
+      console.error('email failed:', r.status, from, detail);
+      // An unverified sender domain: try the next sender. Anything else: stop.
+      if (!(r.status === 403 && /domain/i.test(detail))) break;
+    } catch (e) {
+      detail = (e && e.name === 'TimeoutError') ? 'Resend didn’t answer in time.' : 'Couldn’t reach Resend.';
+      console.error('email failed:', e && e.name, e && e.message);
+      break;
+    }
+  }
+  return { sent: false, reason: 'send failed', detail };
+}
+
 export async function notifyNewTask(job, byName, env = process.env) {
   const to = recipients(job, env);
   if (!env.RESEND_API_KEY || !to.length) return { sent: false, reason: 'not set up' };
-  const { subject, text, html } = taskEmail(job, byName);
-  try {
-    const r = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: env.NOTIFY_FROM || 'White Wing Tracker <onboarding@resend.dev>', to, subject, text, html }),
-      signal: AbortSignal.timeout(8000)
-    });
-    if (!r.ok) {
-      const d = await r.json().catch(() => ({}));
-      console.error('task email failed:', r.status, d.message || d.name || '');
-      return { sent: false, reason: 'send failed' };
-    }
-    return { sent: true };
-  } catch (e) {
-    console.error('task email failed:', e && e.name, e && e.message);
-    return { sent: false, reason: 'send failed' };
-  }
+  const r = await sendEmail({ to, ...taskEmail(job, byName) }, env);
+  return r.sent ? { sent: true } : { sent: false, reason: r.reason };
 }

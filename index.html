@@ -934,6 +934,9 @@ textarea.tin{min-height:90px;resize:vertical}
       <h2>Morning text to Yosef Yaakov</h2>
       <p class="muted" style="margin-top:-4px">Every morning except Shabbos, he gets a text listing his tasks that are due or late.</p>
       <div class="sum-actions" style="margin-top:0"><button class="btn" type="button" id="remindBtn">📱 Text him his tasks now</button><span class="muted" id="remindMsg"></span></div>
+      <h2>New-task emails</h2>
+      <p class="muted" style="margin-top:-4px">When a task is created, an email goes to the person it’s for.</p>
+      <div class="sum-actions" style="margin-top:0"><button class="btn" type="button" id="mailTestBtn">✉️ Send a test email</button><span class="muted" id="mailTestMsg"></span></div>
       <h2>Reliable OS routine for this account</h2>
       <ul class="routine">
         <li><b>Every morning:</b> clear the Needs attention list, log new calls and emails as leads, confirm any vendor orders due.</li>
@@ -1126,6 +1129,13 @@ textarea.tin{min-height:90px;resize:vertical}
     if (tf) { taskFilter = tf.dataset.tfilter; try { localStorage.setItem(PERSON_KEY, taskFilter); } catch {} renderTasks(); return; }
     const f = e.target.closest('[data-filter]');
     if (f) { filter = f.dataset.filter; renderPipeline(); return; }
+    if (e.target.closest('#mailTestBtn')) {
+      const b = $('#mailTestBtn'); b.disabled = true; $('#mailTestMsg').textContent = 'Sending…';
+      api('/api/notify-test', {method:'POST'}).then(d => { $('#mailTestMsg').textContent = d.message; })
+        .catch(err => { if (err.message !== 'signed out') $('#mailTestMsg').textContent = err.message; })
+        .finally(() => { b.disabled = false; });
+      return;
+    }
     if (e.target.closest('#remindBtn')) {
       const b = $('#remindBtn'); b.disabled = true; $('#remindMsg').textContent = 'Sending…';
       api('/api/remind', {method:'POST'}).then(d => { $('#remindMsg').textContent = d.message; })

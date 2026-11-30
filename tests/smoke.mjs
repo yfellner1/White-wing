@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mergeJob } from '../api/_merge.js';
 import { reminderText } from '../api/remind.js';
 import PRODUCTS from '../api/_products.js';
-import { recipients, taskEmail, notifyNewTask } from '../api/_notify.js';
+import { recipients, taskEmail, notifyNewTask, sendEmail } from '../api/_notify.js';
 
 // ---- new-task email ----
 {
@@ -35,6 +35,15 @@ import { recipients, taskEmail, notifyNewTask } from '../api/_notify.js';
   assert.deepEqual(await notifyNewTask(job, '', env), { sent: false, reason: 'send failed' }, 'never throws');
   console.error = origErr;
   assert.equal((await notifyNewTask(job, '', {})).sent, false, 'quietly off when not set up');
+  // Sender fallback: first domain not verified in Resend, second one works
+  const froms = [];
+  globalThis.fetch = async (url, o) => { const f = JSON.parse(o.body).from; froms.push(f);
+    return /whitewinginc/.test(f) ? { ok: false, status: 403, json: async () => ({ name: 'validation_error', message: 'The whitewinginc.com domain is not verified.' }) } : { ok: true, json: async () => ({}) }; };
+  console.error = () => {};
+  const r2 = await sendEmail({ to: ['a@ex.com'], subject: 's', text: 't', html: 'h' }, { RESEND_API_KEY: 'k', NOTIFY_FROM: 'WW <tasks@whitewinginc.com> | WW <tasks@reliableos.com>' });
+  console.error = origErr;
+  assert.deepEqual(froms, ['WW <tasks@whitewinginc.com>', 'WW <tasks@reliableos.com>']);
+  assert.deepEqual(r2, { sent: true, from: 'WW <tasks@reliableos.com>' });
   globalThis.fetch = realFetch;
 }
 

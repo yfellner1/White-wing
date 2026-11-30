@@ -28,6 +28,9 @@ Live: https://white-wing-tracker.vercel.app (password protected)
   - Recipients: `NOTIFY_ALL` gets every new task, plus `NOTIFY_YY` or `NOTIFY_ROS` depending on the assignee. Duplicate addresses are removed.
   - The email lists the type, customer, assignee, due date, description, vendor, items with prices, shipping and order total, plus a link to the app.
   - It's awaited with an 8s timeout and never throws, so a failed email never fails the save. With no key or no recipients it does nothing.
+  - `NOTIFY_FROM` can list several senders separated by `|`. If Resend answers 403 because a sender's domain isn't verified, the next sender is tried.
+  - Current setup: Yosef Yaakov's tasks go to Jacob at White Wing and Reliable OS tasks go to Yitzi at Reliable OS (the addresses are in Vercel, not in the code). The sender is tasks@whitewinginc.com, falling back to tasks@reliableos.com.
+- `api/notify-test.js`: signed-in `POST` sends a sample "[Test]" email to each assignee's list and reports what happened, including Resend's error message. This is the "Send a test email" button on the Weekly summary page.
 - `api/jobs.js`: `GET` lists jobs. `POST {job, base}` upserts one (ids must match `^[A-Za-z0-9_-]{1,64}$`; size capped at 200k chars). `base` is the job as the client first loaded it, and the server merges with it through `mergeJob`. The server sets `updatedAt` and returns `{ok, job, merged}`; the client keeps the returned `job`. `DELETE ?id=` removes one.
 - `api/login.js`:
   - `GET` returns `{authed, setup}`.

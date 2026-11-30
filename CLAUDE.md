@@ -30,7 +30,7 @@ Live: https://white-wing-tracker.vercel.app (password protected)
   - It's awaited with an 8s timeout and never throws, so a failed email never fails the save. With no key or no recipients it does nothing.
   - `NOTIFY_FROM` can list several senders separated by `|`. If Resend answers 403 because a sender's domain isn't verified, the next sender is tried.
   - Current setup: Yosef Yaakov's tasks go to Jacob at White Wing and Reliable OS tasks go to Yitzi at Reliable OS (the addresses are in Vercel, not in the code). The sender is tasks@whitewinginc.com, falling back to tasks@reliableos.com.
-- `api/notify-test.js`: signed-in `POST` sends a sample "[Test]" email to each assignee's list and reports what happened, including Resend's error message. This is the "Send a test email" button on the Weekly summary page.
+- `api/notify-test.js`: signed-in `POST` sends a sample "[Test]" email to each assignee's list and reports what happened, including Resend's error message. This is the "Send a test email" button in the Notifications box at the top of the Summary tab.
 - `api/jobs.js`: `GET` lists jobs. `POST {job, base}` upserts one (ids must match `^[A-Za-z0-9_-]{1,64}$`; size capped at 200k chars). `base` is the job as the client first loaded it, and the server merges with it through `mergeJob`. The server sets `updatedAt` and returns `{ok, job, merged}`; the client keeps the returned `job`. `DELETE ?id=` removes one.
 - `api/login.js`:
   - `GET` returns `{authed, setup}`.
@@ -43,9 +43,9 @@ Live: https://white-wing-tracker.vercel.app (password protected)
 - `api/products.js`: signed-in `GET` returns White Wing's product list for the item picker. The data is in `api/_products.js`, generated from the QuickBooks export by `node scripts/import-products.mjs <ProductsServicesList.csv>`. It keeps every item and skips only rows that are exact copies; items with the same name but different prices are both kept. Items with no price come in blank, and their price can be filled in on the task. Fields: `n` name, `d` sales description, `p` price, `v` preferred supplier. Re-run the script when the price list changes.
 - `api/remind.js`: the morning text to Yosef Yaakov, sent through Twilio, listing his open tasks that are due today or late (dates in America/New_York).
   - A Vercel cron calls `GET` at 12:00 UTC Sunday to Friday (`vercel.json`; Hobby crons fire sometime within that hour). It's authorized by `Authorization: Bearer $CRON_SECRET`.
-  - Signed-in staff can `POST` to send it now; this is the button on the Weekly summary page.
+  - Signed-in staff can `POST` to send it now; this is the button in the Notifications box at the top of the Summary tab.
   - Nothing is sent when nothing is due.
-- `index.html`: sign-in gate plus the app. Routing is hash-based: `#tasks` (the default), `#attention`, `#pipeline`, `#summary`.
+- `index.html`: sign-in gate plus the app. Routing is hash-based: `#tasks` (the default), `#attention`, `#pipeline`, `#summary` (the "Summary" tab, with the Notifications box at the top).
 
 ## Data model (one record = a "job")
 - `type`: `new` (new-customer lead), `reorder` (order from a current customer) or `task`.

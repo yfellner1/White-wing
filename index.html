@@ -137,6 +137,10 @@ h2 small{font-weight:400;color:var(--muted);font-size:.9rem;margin-left:6px}
 textarea.summary{width:100%;min-height:300px;padding:16px;border-radius:var(--radius);border:1px solid var(--line);background:var(--surface);line-height:1.6;resize:vertical}
 .sum-actions{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
 .muted{color:var(--muted)}
+.notify-box{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;margin-bottom:28px}
+.notify-box h2{margin:0 0 4px}
+.notify-box p{margin:0 0 6px;font-size:.92rem}
+.notify-box .sum-actions{margin-top:8px}
 ul.routine{margin:0;padding-left:20px} ul.routine li{margin:6px 0}
 
 /* Dialog */
@@ -191,6 +195,7 @@ dialog .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 .salesbar nav.tabs{border-bottom:0;margin-bottom:0}
 .salesbar .acts{display:flex;gap:10px;flex-wrap:wrap;padding-bottom:10px}
 .salesbar[hidden]{display:none}
+@media (max-width:560px){ nav.tabs a{padding:12px 10px} .salesbar nav.tabs{width:100%} }
 
 /* ===== Tasks area: simple and calm ===== */
 #v-tasks{font-size:16px}
@@ -323,7 +328,7 @@ textarea.tin{min-height:90px;resize:vertical}
     <nav class="tabs" aria-label="Leads and orders views">
       <a href="#attention" data-view="attention">Needs attention</a>
       <a href="#pipeline" data-view="pipeline">Pipeline</a>
-      <a href="#summary" data-view="summary">Weekly summary</a>
+      <a href="#summary" data-view="summary">Summary</a>
     </nav>
     <div class="acts">
       <button class="btn" id="orderBtn" type="button">+ Customer order</button>
@@ -915,6 +920,12 @@ textarea.tin{min-height:90px;resize:vertical}
     const w = weekStats();
     const card = (n, l, e='') => `<div class="stat"><b>${n}</b><span>${l}</span>${e?`<em>${e}</em>`:''}</div>`;
     $('#v-summary').innerHTML = `
+      <div class="notify-box">
+        <h2>🔔 Notifications</h2>
+        <p class="muted">New tasks are emailed to the person they’re for. Yosef Yaakov also gets a morning text with his tasks for the day.</p>
+        <div class="sum-actions"><button class="btn" type="button" id="mailTestBtn">✉️ Send a test email</button><span class="muted" id="mailTestMsg"></span></div>
+        <div class="sum-actions"><button class="btn" type="button" id="remindBtn">📱 Text Yosef his tasks now</button><span class="muted" id="remindMsg"></span></div>
+      </div>
       <h2>This week at a glance</h2>
       <div class="sum-grid">
         ${card(w.newLeads.length,'New leads in the last 7 days')}
@@ -931,12 +942,6 @@ textarea.tin{min-height:90px;resize:vertical}
       <p class="muted" style="margin-top:-4px">Copy this into an email to the office. It updates as jobs change.</p>
       <textarea class="summary" id="sumText" readonly>${esc(summaryText(w))}</textarea>
       <div class="sum-actions"><button class="btn primary" type="button" id="copyBtn">Copy summary</button><a class="btn" id="mailSum" href="${esc(summaryMailto(w))}">✉️ Open in email</a><span class="muted" id="copyMsg"></span></div>
-      <h2>Morning text to Yosef Yaakov</h2>
-      <p class="muted" style="margin-top:-4px">Every morning except Shabbos, he gets a text listing his tasks that are due or late.</p>
-      <div class="sum-actions" style="margin-top:0"><button class="btn" type="button" id="remindBtn">📱 Text him his tasks now</button><span class="muted" id="remindMsg"></span></div>
-      <h2>New-task emails</h2>
-      <p class="muted" style="margin-top:-4px">When a task is created, an email goes to the person it’s for.</p>
-      <div class="sum-actions" style="margin-top:0"><button class="btn" type="button" id="mailTestBtn">✉️ Send a test email</button><span class="muted" id="mailTestMsg"></span></div>
       <h2>Reliable OS routine for this account</h2>
       <ul class="routine">
         <li><b>Every morning:</b> clear the Needs attention list, log new calls and emails as leads, confirm any vendor orders due.</li>

@@ -111,9 +111,51 @@ export async function sendEmail({ to, subject, text, html }, env = process.env) 
   return { sent: false, reason: 'send failed', detail };
 }
 
+// ---- Phone push notifications through ntfy (https://ntfy.sh): no account or password ----
+// Each person installs the free ntfy app and subscribes to their topic. The topic name is
+// the only secret, so it's a long random string.
+//   NTFY_YY  - topic for Yosef Yaakov's tasks
+//   NTFY_ROS - topic for Reliable OS's tasks
+//   NTFY_ALL - optional topic that gets every new task
+const NTFY = 'https://ntfy.sh/';
+const topicOk = t => /^[A-Za-z0-9_-]{8,64}$/.test(t);
+export function pushTopics(job, env = process.env) {
+  const who = (job.task || {}).assignee === 'Yosef Yaakov' ? env.NTFY_YY : env.NTFY_ROS;
+  return [...new Set([env.NTFY_ALL, who].map(t => String(t || '').trim()).filter(topicOk))];
+}
+export function pushMessage(job) {
+  const t = job.task || {};
+  const lines = [];
+  if (job.nextDue) lines.push('Due ' + fmtDate(job.nextDue));
+  if (t.details) lines.push(t.details.length > 140 ? t.details.slice(0, 140) + '…' : t.details);
+  return { title: `New task: ${job.nextAction || 'Task'}`, message: lines.join('\n') || 'Tap to open the tracker.' };
+}
+// Sends one push to each topic. Never throws.
+export async function sendPush(topics, { title, message }) {
+  const out = [];
+  for (const topic of topics) {
+    try {
+      const r = await fetch(NTFY, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ topic, title, message, click: APP_URL, tags: ['bell'] }),
+        signal: AbortSignal.timeout(6000)
+      });
+      if (!r.ok) console.error('push failed:', r.status);
+      out.push({ topic, sent: r.ok });
+    } catch (e) {
+      console.error('push failed:', e && e.name, e && e.message);
+      out.push({ topic, sent: false });
+    }
+  }
+  return out;
+}
+
+// New task: phone push and/or email, whichever is set up. Never throws.
 export async function notifyNewTask(job, byName, env = process.env) {
-  const to = recipients(job, env);
-  if (!emailReady(env) || !to.length) return { sent: false, reason: 'not set up' };
-  const r = await sendEmail({ to, ...taskEmail(job, byName) }, env);
-  return r.sent ? { sent: true } : { sent: false, reason: r.reason };
+  const topics = pushTopics(job, env), to = recipients(job, env);
+  const [push, mail] = await Promise.all([
+    topics.length ? sendPush(topics, pushMessage(job)) : [],
+    emailReady(env) && to.length ? sendEmail({ to, ...taskEmail(job, byName) }, env) : { sent: false, reason: 'not set up' }
+  ]);
+  return { sent: mail.sent || push.some(p => p.sent), push, email: mail.sent };
 }

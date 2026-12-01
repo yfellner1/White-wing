@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mergeJob } from '../api/_merge.js';
 import { reminderText } from '../api/remind.js';
 import PRODUCTS from '../api/_products.js';
-import { recipients, taskEmail, notifyNewTask, sendEmail } from '../api/_notify.js';
+import { recipients, taskEmail, notifyNewTask, sendEmail, pushTopics, pushMessage, sendPush } from '../api/_notify.js';
 
 // ---- new-task email ----
 {
@@ -27,12 +27,12 @@ import { recipients, taskEmail, notifyNewTask, sendEmail } from '../api/_notify.
   let sent = null;
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, o) => { sent = { url, body: JSON.parse(o.body) }; return { ok: true, json: async () => ({}) }; };
-  assert.deepEqual(await notifyNewTask(job, 'Sury', env), { sent: true });
+  assert.equal((await notifyNewTask(job, 'Sury', env)).email, true);
   assert.equal(sent.url, 'https://api.resend.com/emails');
   assert.deepEqual(sent.body.to, ['sury@ex.com', 'office@ex.com', 'yy@ex.com']);
   globalThis.fetch = async () => { throw new Error('network down'); };
   const origErr = console.error; console.error = () => {};
-  assert.deepEqual(await notifyNewTask(job, '', env), { sent: false, reason: 'send failed' }, 'never throws');
+  assert.equal((await notifyNewTask(job, '', env)).sent, false, 'never throws');
   console.error = origErr;
   assert.equal((await notifyNewTask(job, '', {})).sent, false, 'quietly off when not set up');
   // Sender fallback: first domain not verified in Resend, second one works
@@ -44,6 +44,23 @@ import { recipients, taskEmail, notifyNewTask, sendEmail } from '../api/_notify.
   console.error = origErr;
   assert.deepEqual(froms, ['WW <tasks@whitewinginc.com>', 'WW <tasks@reliableos.com>']);
   assert.deepEqual(r2, { sent: true, from: 'WW <tasks@reliableos.com>' });
+  // Phone push (ntfy): right topic per assignee, short message, never throws
+  const penv = { NTFY_YY: 'ww-yy-abc123XYZ', NTFY_ROS: 'ww-ros-def456UVW', NTFY_ALL: 'bad topic!' };
+  assert.deepEqual(pushTopics(job, penv), ['ww-yy-abc123XYZ'], 'Yosef topic only; invalid topic ignored');
+  assert.deepEqual(pushTopics({ task: { assignee: 'Reliable OS' } }, penv), ['ww-ros-def456UVW']);
+  const pm = pushMessage(job);
+  assert.equal(pm.title, 'New task: New order · Kosher Castle');
+  assert.match(pm.message, /^Due Fri, Nov 27\nBefore Friday/);
+  const posts = [];
+  globalThis.fetch = async (url, o) => { posts.push({ url, body: JSON.parse(o.body) }); return { ok: true, json: async () => ({}) }; };
+  const nr = await notifyNewTask(job, 'Sury', penv);
+  assert.equal(nr.sent, true); assert.equal(nr.email, false);
+  assert.equal(posts[0].url, 'https://ntfy.sh/'); assert.equal(posts[0].body.topic, 'ww-yy-abc123XYZ');
+  assert.equal(posts[0].body.click, 'https://white-wing-tracker.vercel.app/#tasks');
+  globalThis.fetch = async () => { throw new Error('down'); };
+  console.error = () => {};
+  assert.deepEqual(await sendPush(['ww-yy-abc123XYZ'], pm), [{ topic: 'ww-yy-abc123XYZ', sent: false }]);
+  console.error = origErr;
   globalThis.fetch = realFetch;
 }
 

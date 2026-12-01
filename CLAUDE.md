@@ -23,7 +23,11 @@ Live: https://white-wing-tracker.vercel.app (password protected)
   - **Gotcha:** never overwrite the blob when the read fails. That would wipe everything.
   - **Daily backups:** the first save each day (UTC) also writes the data as it was *before* that save to `data/backups/YYYY-MM-DD.json`. To restore, copy a backup's contents back over `data/jobs.json` in the Blob store. Backups aren't pruned (one small file a day).
 - `api/_merge.js`: `mergeJob(prev, base, mine)` for saves that overlap. If someone else saved the job after the editor opened it, a field takes the editor's value only when the editor changed it; otherwise the stored value stays. Blank, null and missing count as the same value. Activity logs are always combined, so notes never get lost.
-- `api/_notify.js`: emails people when a **new task** is created.
+- `api/_notify.js`: notifies people when a **new task** is created, by phone push and/or email.
+  - **Phone push (what's in use): ntfy.** It POSTs to https://ntfy.sh with no account or password. Each person installs the free ntfy app and subscribes to their topic.
+    - Topics come from `NTFY_YY`, `NTFY_ROS` and optionally `NTFY_ALL`, all stored in Vercel. The topic name is the only secret, so it's random and must never be committed.
+    - The push has the title "New task: …", the due date and a short description. Tapping it opens the tracker.
+    - The owner found the Resend domain and Gmail setups too complicated, which is why push was added.
   - **Preferred: Gmail.** When `GMAIL_USER` and `GMAIL_APP_PASSWORD` are set, it sends through smtp.gmail.com using `nodemailer`, the app's only extra package. No domain or DNS setup is needed.
   - Otherwise it uses Resend's HTTP API, which needs a domain verified in Resend. Neither whitewinginc.com nor reliableos.com was verified, which is why Gmail was added.
   - `api/jobs.js` calls `notifyNewTask` only when the saved job didn't exist before and is a task. Edits and leads send nothing.
@@ -32,7 +36,7 @@ Live: https://white-wing-tracker.vercel.app (password protected)
   - It's awaited with an 8s timeout and never throws, so a failed email never fails the save. With no key or no recipients it does nothing.
   - `NOTIFY_FROM` can list several senders separated by `|`. If Resend answers 403 because a sender's domain isn't verified, the next sender is tried.
   - Current setup: Yosef Yaakov's tasks go to Jacob at White Wing and Reliable OS tasks go to Yitzi at Reliable OS (the addresses are in Vercel, not in the code). The sender is tasks@whitewinginc.com, falling back to tasks@reliableos.com.
-- `api/notify-test.js`: signed-in `POST` sends a sample "[Test]" email to each assignee's list and reports what happened, including Resend's error message. This is the "Send a test email" button in the Notifications box at the top of the Summary tab.
+- `api/notify-test.js`: signed-in `POST` sends a sample phone push to each assignee's ntfy topic, plus an email if email is set up, and reports what happened, including Resend's error message. This is the "🔔 Send a test notification" button in the Notifications box at the top of the Summary tab.
 - `api/jobs.js`: `GET` lists jobs. `POST {job, base}` upserts one (ids must match `^[A-Za-z0-9_-]{1,64}$`; size capped at 200k chars). `base` is the job as the client first loaded it, and the server merges with it through `mergeJob`. The server sets `updatedAt` and returns `{ok, job, merged}`; the client keeps the returned `job`. `DELETE ?id=` removes one.
 - `api/login.js`:
   - `GET` returns `{authed, setup}`.
@@ -83,6 +87,7 @@ Live: https://white-wing-tracker.vercel.app (password protected)
 - `GEMINI_MODEL` (optional).
 - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` (the Twilio number) and `REMIND_YY_PHONE` (Yosef Yaakov's mobile, in +1… format): for the morning text.
 - `CRON_SECRET`: any long random string. Vercel sends it with cron calls.
+- Phone notifications for new tasks: `NTFY_YY` and `NTFY_ROS` (random ntfy topic names; anyone who knows a name can read that topic), and optionally `NTFY_ALL`.
 - New-task email, easiest option: `GMAIL_USER` (the sending Gmail address) and `GMAIL_APP_PASSWORD` (a 16-letter app password from myaccount.google.com/apppasswords; needs 2-Step Verification on that Google account). When both are set, Gmail is used.
 - New-task email via Resend instead: `RESEND_API_KEY`; `NOTIFY_FROM` (e.g. `White Wing Tracker <tasks@their-domain>`, and the domain must be verified in Resend); and `NOTIFY_ALL`, `NOTIFY_YY`, `NOTIFY_ROS` (lists of email addresses separated by commas). Without a verified domain, Resend only delivers to the email address of the Resend account owner.
 
